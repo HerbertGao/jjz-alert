@@ -1,0 +1,14 @@
+baseline = "ty-baseline.json"
+
+[environment]
+python-version = "3.11"
+root = ["."]
+
+[src]
+include = [
+    "jjz_alert",
+    "tests",
+    "cli_tools.py",
+    "main.py",
+    "rest_api.py",
+]
