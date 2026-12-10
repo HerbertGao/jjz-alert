@@ -10,4 +10,4 @@ httpx>=0.29.0
 pytest-cov>=7.1.0
 pytest-mock>=3.17.0
 fakeredis>=2.41.0
-ty==1.2.0
+ty==1.4.0
