@@ -3,7 +3,7 @@
 
 # 测试相关依赖
 tox>=4.68.3
-black>=26.10.1
+black>=26.12.0
 pytest>=9.2.0
 pytest-asyncio>=1.5.0
 httpx>=0.29.0
