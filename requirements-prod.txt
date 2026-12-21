@@ -1,6 +1,6 @@
 curl-cffi==0.17.1
 apscheduler==3.11.3
-PyYAML==6.0.4
+PyYAML==6.0.5
 urllib3
 fastapi
 uvicorn
