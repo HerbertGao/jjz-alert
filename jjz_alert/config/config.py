@@ -17,6 +17,7 @@ from jjz_alert.config.config_models import (
     CacheConfig,
     APIConfig,
     ApiTokenConfig,
+    McpConfig,
     RemindConfig,
     LogConfig,
     AdminConfig,
@@ -124,13 +125,49 @@ class ConfigManager:
                 # 嵌套的 API 配置（host/port/enable）
                 if isinstance(remind_data.get("api"), dict):
                     api_data = remind_data.get("api", {})
+                    existing_api = config.global_config.remind.api
+                    mcp_data = api_data.get("mcp")
+                    mcp_config = existing_api.mcp
+                    if isinstance(mcp_data, dict):
+                        allowed_hosts = mcp_data.get("allowed_hosts")
+                        if allowed_hosts is None:
+                            hosts = list(mcp_config.allowed_hosts)
+                        elif isinstance(allowed_hosts, list):
+                            hosts = [
+                                str(item).strip()
+                                for item in allowed_hosts
+                                if str(item).strip()
+                            ]
+                        else:
+                            logging.warning(
+                                "global.remind.api.mcp.allowed_hosts 必须是列表，已忽略该字段"
+                            )
+                            hosts = list(mcp_config.allowed_hosts)
+                        allowed_origins = mcp_data.get("allowed_origins")
+                        if allowed_origins is None:
+                            origins = list(mcp_config.allowed_origins)
+                        elif isinstance(allowed_origins, list):
+                            origins = [
+                                str(item).strip()
+                                for item in allowed_origins
+                                if str(item).strip()
+                            ]
+                        else:
+                            logging.warning(
+                                "global.remind.api.mcp.allowed_origins 必须是列表，已忽略该字段"
+                            )
+                            origins = list(mcp_config.allowed_origins)
+                        mcp_config = McpConfig(
+                            enable=bool(mcp_data.get("enable", mcp_config.enable)),
+                            allowed_hosts=hosts,
+                            allowed_origins=origins,
+                        )
                     config.global_config.remind.api = APIConfig(
-                        enable=api_data.get(
-                            "enable", config.global_config.remind.api.enable
-                        ),
-                        host=api_data.get("host", config.global_config.remind.api.host),
-                        port=api_data.get("port", config.global_config.remind.api.port),
+                        enable=api_data.get("enable", existing_api.enable),
+                        host=api_data.get("host", existing_api.host),
+                        port=api_data.get("port", existing_api.port),
                         tokens=self._parse_api_tokens(api_data.get("tokens")),
+                        mcp=mcp_config,
                     )
 
             # Redis配置

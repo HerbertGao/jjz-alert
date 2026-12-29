@@ -33,6 +33,21 @@ class ApiTokenConfig:
 
 
 @dataclass
+class McpConfig:
+    """MCP Streamable HTTP 配置（与 REST 同进程、同端口）。"""
+
+    enable: bool = False
+    allowed_hosts: List[str] = field(
+        default_factory=lambda: [
+            "localhost:8000",
+            "127.0.0.1:8000",
+            "[::1]:8000",
+        ]
+    )
+    allowed_origins: List[str] = field(default_factory=list)
+
+
+@dataclass
 class APIConfig:
     """API服务配置"""
 
@@ -41,6 +56,7 @@ class APIConfig:
     port: int = 8000
     # 每个令牌只能查询自己的车牌。为空时查询接口拒绝全部请求。
     tokens: List["ApiTokenConfig"] = field(default_factory=list)
+    mcp: McpConfig = field(default_factory=McpConfig)
 
 
 @dataclass

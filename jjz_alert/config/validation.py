@@ -104,6 +104,12 @@ class ConfigValidator:
         if any(not item.plates for item in usable):
             self.warnings.append("存在未绑定车牌的查询令牌，该令牌无法查询任何车牌")
 
+        mcp_config = getattr(api_config, "mcp", None)
+        if mcp_config and mcp_config.enable and not (mcp_config.allowed_hosts or []):
+            self.warnings.append(
+                "已启用 MCP，但 allowed_hosts 为空，客户端可能无法通过 Host 校验"
+            )
+
     def _validate_homeassistant_config(self, ha_config):
         """验证Home Assistant配置"""
         # 检查集成模式

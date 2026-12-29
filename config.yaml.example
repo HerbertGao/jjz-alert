@@ -56,6 +56,15 @@ global:
           plates:
             - "京A00000"
             - "京B00000"
+      # MCP（Streamable HTTP，路径 /mcp，与 REST 同端口）。默认关闭。
+      mcp:
+        enable: false
+        # Host 白名单（含端口）。部署私网地址请写在本地 config.yaml，勿提交仓库。
+        allowed_hosts:
+          - "localhost:8000"
+          - "127.0.0.1:8000"
+          - "[::1]:8000"
+        allowed_origins: []
 
   # Redis数据缓存配置
   redis:
