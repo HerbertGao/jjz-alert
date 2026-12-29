@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, List, Optional
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from jjz_alert.base.plate_utils import normalize_plate_number
@@ -73,13 +72,20 @@ def is_mcp_enabled() -> bool:
 
 
 def apply_fastmcp_environment(mcp_config: McpConfig) -> None:
-    """在首次导入 FastMCP 之前把 Host / Origin 白名单写入环境变量。"""
+    """写入 Host / Origin 白名单，并刷新 FastMCP settings（避免先 import fastmcp 后改 env 不生效）。"""
     os.environ["FASTMCP_HTTP_ALLOWED_HOSTS"] = json.dumps(
         list(mcp_config.allowed_hosts or [])
     )
     os.environ["FASTMCP_HTTP_ALLOWED_ORIGINS"] = json.dumps(
         list(mcp_config.allowed_origins or [])
     )
+    try:
+        import fastmcp
+        from fastmcp.settings import Settings
+
+        fastmcp.settings = Settings()
+    except ImportError:
+        pass
 
 
 def register_mcp(app: "FastAPI", *, api_enabled_checker) -> Optional["FastMCP"]:
@@ -101,6 +107,8 @@ def register_mcp(app: "FastAPI", *, api_enabled_checker) -> Optional["FastMCP"]:
 
 
 def _register_tools(mcp: "FastMCP", api_enabled_checker) -> None:
+    from fastmcp.exceptions import ToolError
+
     @mcp.tool
     async def get_latest_permit(plate: str) -> PermitToolResult:
         """查询指定车牌最新一条进京证（与 GET /permit 相同）。"""
