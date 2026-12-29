@@ -4,6 +4,9 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional
 
+from jjz_alert.base.plate_utils import normalize_plate_number
+from jjz_alert.config.config_models import ApiTokenConfig
+from jjz_alert.config.api_tokens import token_allows_plate
 from jjz_alert.service.jjz.jjz_status import JJZStatus
 from jjz_alert.service.jjz.jjz_status_enum import JJZStatusEnum
 from jjz_alert.service.jjz.jjz_utils import extract_jjz_type_from_jjzzlmc
@@ -107,6 +110,49 @@ def traffic_limited_today_value(
     if status.rule is None:
         return None
     return bool(status.is_limited)
+
+
+class PermitLookupFailure(Exception):
+    """与 GET /permit 一致的查询失败，携带应对外返回的状态码与 detail。"""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        self.status_code = status_code
+        self.detail = detail
+        super().__init__(detail)
+
+
+async def lookup_permit_for_token(
+    matched: ApiTokenConfig, plate: str, *, api_enabled: bool
+) -> Dict[str, Any]:
+    """校验 token 绑定范围后查询最新进京证，供 REST 与 MCP 共用。"""
+    from jjz_alert.service.jjz.jjz_service import jjz_service
+
+    if not api_enabled:
+        raise PermitLookupFailure(403, "REST API 已关闭，请在配置中启用后再试")
+
+    normalized = normalize_plate_number(plate)
+    if not normalized:
+        raise PermitLookupFailure(400, "车牌号不能为空")
+
+    if not token_allows_plate(matched, normalized):
+        logging.info("进京证查询被拒绝：车牌不在当前令牌范围内")
+        raise PermitLookupFailure(403, "无权查询该车牌")
+
+    try:
+        status = await jjz_service.get_jjz_status(normalized)
+    except Exception as exc:
+        logging.error("进京证查询失败: %s", type(exc).__name__)
+        raise PermitLookupFailure(503, "进京证查询暂时不可用") from exc
+
+    if is_permit_missing(status):
+        raise PermitLookupFailure(404, "未找到该车牌的进京证记录")
+
+    if is_permit_lookup_error(status):
+        logging.warning("进京证查询未返回可用记录")
+        raise PermitLookupFailure(503, "进京证查询暂时不可用")
+
+    limited = await lookup_traffic_limited_today(normalized)
+    return to_permit_payload(status, normalized, traffic_limited_today=limited)
 
 
 async def lookup_traffic_limited_today(plate: str) -> Optional[bool]:

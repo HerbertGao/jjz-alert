@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
+from starlette.middleware.base import BaseHTTPMiddleware
 from pydantic import BaseModel, Field
 
 from jjz_alert import __version__
@@ -73,6 +74,16 @@ app = FastAPI(title="JJZ Alert API", version=__version__, lifespan=lifespan)
 
 # 创建结构化日志记录器
 structured_logger = get_structured_logger("rest_api")
+
+
+class _McpAuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        from jjz_alert.rest_api.mcp_server import mcp_bearer_auth_middleware
+
+        return await mcp_bearer_auth_middleware(request, call_next)
+
+
+app.add_middleware(_McpAuthMiddleware)
 
 
 @app.middleware("http")
@@ -497,61 +508,28 @@ async def get_latest_permit(
     当日是否限行复用限行服务。限行查询失败时该字段为 null，进京证结果仍返回。
     令牌只能查询配置中绑定的车牌；范围外的车牌一律 403，不说明该车牌是否存在。
     """
-    from jjz_alert.base.plate_utils import normalize_plate_number
-    from jjz_alert.config.api_tokens import match_api_token, token_allows_plate
-    from jjz_alert.config.config_models import ApiTokenConfig
-    from jjz_alert.service.jjz.jjz_service import jjz_service
+    from jjz_alert.rest_api.api_auth import (
+        match_request_api_token,
+        parse_bearer_token,
+        unauthorized_detail,
+    )
     from jjz_alert.service.jjz.permit_lookup import (
-        is_permit_lookup_error,
-        is_permit_missing,
-        lookup_traffic_limited_today,
-        to_permit_payload,
+        PermitLookupFailure,
+        lookup_permit_for_token,
     )
 
-    presented = _bearer_token(request.headers.get("authorization"))
-    try:
-        app_config = config_manager.load_config()
-        configured = app_config.global_config.remind.api.tokens
-    except Exception as exc:
-        logging.error("读取查询令牌配置失败: %s", type(exc).__name__)
-        configured = []
-
-    tokens = [item for item in configured or [] if isinstance(item, ApiTokenConfig)]
-    matched = match_api_token(presented, tokens)
+    presented = parse_bearer_token(request.headers.get("authorization"))
+    matched = match_request_api_token(request.headers.get("authorization"))
     if matched is None:
         logging.warning("进京证查询被拒绝：缺少或无效的访问令牌")
         raise _unauthorized(presented)
 
-    if not is_api_enabled():
-        raise HTTPException(
-            status_code=403, detail="REST API 已关闭，请在配置中启用后再试"
-        )
-
-    normalized = normalize_plate_number(plate)
-    if not normalized:
-        raise HTTPException(status_code=400, detail="车牌号不能为空")
-
-    if not token_allows_plate(matched, normalized):
-        logging.info("进京证查询被拒绝：车牌不在当前令牌范围内")
-        raise HTTPException(status_code=403, detail="无权查询该车牌")
-
     try:
-        # 上游 HTTP 在有上限的工作线程里执行，这里的等待不会卡住事件循环。
-        status = await jjz_service.get_jjz_status(normalized)
-    except Exception as exc:
-        logging.error("进京证查询失败: %s", type(exc).__name__)
-        raise HTTPException(status_code=503, detail="进京证查询暂时不可用")
-
-    if is_permit_missing(status):
-        raise HTTPException(status_code=404, detail="未找到该车牌的进京证记录")
-
-    if is_permit_lookup_error(status):
-        logging.warning("进京证查询未返回可用记录")
-        raise HTTPException(status_code=503, detail="进京证查询暂时不可用")
-
-    # 限行查询失败只让 traffic_limited_today 为 null，不把整次查询变成 503。
-    limited = await lookup_traffic_limited_today(normalized)
-    return to_permit_payload(status, normalized, traffic_limited_today=limited)
+        return await lookup_permit_for_token(
+            matched, plate, api_enabled=is_api_enabled()
+        )
+    except PermitLookupFailure as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
 @app.post("/query")
@@ -676,6 +654,10 @@ def run_api(host: str = None, port: int = None):
 
     final_host = host or cfg_host or "0.0.0.0"
     final_port = port or cfg_port or 8000
+
+    from jjz_alert.rest_api.mcp_server import register_mcp
+
+    register_mcp(app, api_enabled_checker=is_api_enabled)
 
     uvicorn.run(
         app, host=final_host, port=final_port, log_level="warning", access_log=False
