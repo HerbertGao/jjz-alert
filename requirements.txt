@@ -1,5 +1,5 @@
 curl-cffi==0.17.1
-apscheduler==3.11.3
+apscheduler==3.11.4
 PyYAML==6.0.5
 urllib3
 fastapi[mcp]==0.170.1
@@ -19,4 +19,4 @@ pytest>=9.2.0
 pytest-asyncio>=1.5.0
 pytest-cov>=7.1.0
 pytest-mock>=3.17.0
-fakeredis>=2.41.0
+fakeredis>=2.42.0
