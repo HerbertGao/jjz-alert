@@ -82,8 +82,13 @@ def main():
 
     # 运行测试
     success = True
+    run_all_by_default = not any(
+        [args.unit, args.integration, args.redis, args.performance]
+    )
 
-    if args.unit or not any([args.integration, args.redis]):
+    if args.unit or (
+        not any([args.integration, args.redis]) and not run_all_by_default
+    ):
         success &= run_command(f"{base_cmd} tests/unit/", "运行单元测试")
 
     if args.integration:
