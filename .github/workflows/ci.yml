@@ -62,14 +62,4 @@ jobs:
       
       - name: Run coverage
         run: tox -e coverage
-      
-      - name: Upload coverage reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report
-          path: |
-            htmlcov/
-            .coverage
-          include-hidden-files: true
 
